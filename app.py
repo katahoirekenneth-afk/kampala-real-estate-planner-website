@@ -18,7 +18,7 @@ CITIES = {
                 "works": 20_000, "fixed": 9_000},
 }
 LISTING_COLUMNS = ["city", "area", "kind", "price", "size_m2", "listed_on", "source"]
-OPTIONAL_COLUMNS = ["currency", "property_type"]
+OPTIONAL_COLUMNS = ["currency", "property_type", "bedrooms"]
 MIN_LISTINGS = 5  # fewer than this is too thin to rely on
 SQM_PER_DECIMAL = 40.4686  # Ugandan plots are sold in decimals (1/100 acre)
 
@@ -146,17 +146,23 @@ def parse_dates(col):
     return iso.fillna(pd.to_datetime(text, format="mixed", dayfirst=True, errors="coerce"))
 
 
-def clean_listings(raw, local="UGX", per_usd=None):
-    """Return (valid rows priced in local currency, number rejected, number of repeats).
-
-    currency and property_type columns are optional. A blank currency means local.
-    USD rows are rejected unless per_usd is given, so currencies never mix.
-    """
+def check_columns(raw):
     df = raw.copy()
     df.columns = [str(c).strip().lower() for c in df.columns]
     missing = [c for c in LISTING_COLUMNS if c not in df.columns]
     if missing:
         raise ValueError("Missing columns: " + ", ".join(missing))
+    return df
+
+
+def clean_listings(raw, local="UGX", per_usd=None):
+    """Return (valid rows priced in local currency, number rejected, number of repeats).
+
+    A row needs size_m2 or bedrooms, because many Kampala listings give no floor area.
+    OPTIONAL_COLUMNS may be missing. A blank currency means local.
+    USD rows are rejected unless per_usd is given, so currencies never mix.
+    """
+    df = check_columns(raw)
     for c in OPTIONAL_COLUMNS:
         if c not in df.columns:
             df[c] = ""
@@ -164,30 +170,32 @@ def clean_listings(raw, local="UGX", per_usd=None):
     df["currency"] = df["currency"].str.upper().replace("", local)
     df["property_type"] = df["property_type"].str.capitalize().replace("", "Not stated")
     df["area"] = df["area"].fillna("")
-    for c in ("price", "size_m2"):
+    for c in ("price", "size_m2", "bedrooms"):
         df[c] = pd.to_numeric(df[c].astype(str).str.replace(",", ""), errors="coerce")
     df["kind"] = df["kind"].astype(str).str.strip().str.lower()
     for c in ("area", "city"):
         df[c] = df[c].astype(str).str.strip().str.title()
     df["listed_on"] = parse_dates(df["listed_on"])
     df["price"] *= df["currency"].map({local: 1.0, "USD": per_usd or np.nan})
-    ok = ((df["price"] > 0) & (df["size_m2"] > 0) & df["kind"].isin(["sale", "rent"])
+    ok = ((df["price"] > 0) & ((df["size_m2"] > 0) | (df["bedrooms"] > 0)) & df["kind"].isin(["sale", "rent"])
           & df["listed_on"].notna() & (df["area"] != ""))
     good = df[ok].drop_duplicates()
     repeats = int(ok.sum()) - len(good)
     good = good.copy()
-    good["per_m2"] = good["price"] / good["size_m2"]
+    good["per_m2"] = good["price"] / good["size_m2"].where(good["size_m2"] > 0)
     return good, int((~ok).sum()), repeats
 
 
-def compare_areas(df):
+def compare_areas(df, by="m²"):
+    """Medians per area: per m², or per home when by is "home"."""
+    value = "per_m2" if by == "m²" else "price"
     rows = []
     for area, g in df.groupby("area"):
         sale, rent = g[g["kind"] == "sale"], g[g["kind"] == "rent"]
-        s, r = sale["per_m2"].median(), rent["per_m2"].median()
+        s, r = sale[value].median(), rent[value].median()
         rows.append({
             "Area": area,
-            "Sale price per m²": s, "Monthly rent per m²": r,
+            f"Sale price per {by}": s, f"Monthly rent per {by}": r,
             "Gross yield %": r * 12 / s * 100 if s and r else np.nan,
             "Sale listings": len(sale), "Rent listings": len(rent),
             "Newest listing": g["listed_on"].max().date(),
@@ -350,6 +358,39 @@ def deal_tab(city):
     st.caption(f"An estimate from your own inputs. {left_out} Not a valuation or financial advice.")
 
 
+def add_listing_form(city):
+    """Type listings in one at a time. They stay in this browser session only."""
+    typed = st.session_state.setdefault("typed_listings", [])
+    local = CITIES[city]["currency"]
+    with st.expander("Add listings one at a time"):
+        with st.form("add_listing"):
+            a, b, c = st.columns(3)
+            area = a.text_input("Area", placeholder="Ntinda")
+            kind = b.selectbox("For sale or rent", ["sale", "rent"])
+            ptype = c.selectbox("Property type", ["House", "Flat", "Land", "Commercial"])
+            price = a.number_input("Price (monthly if rent)", 0, value=0)
+            currency = b.selectbox("Currency", [local] + ["USD"] * (city == "Kampala"))
+            listed = c.date_input("Date listed, or date you saw it", format="DD/MM/YYYY")
+            beds = a.number_input("Bedrooms (0 if not stated)", 0, value=0)
+            size = b.number_input("Size in m² (0 if not stated)", 0.0, value=0.0,
+                                  help="Floor area for a house or flat. Plot area for land.")
+            source = c.text_input("Source", placeholder="Link or listing code")
+            if st.form_submit_button("Add listing"):
+                if not area.strip() or price <= 0 or (beds == 0 and size <= 0):
+                    st.error("Not added. Enter the area, the price, and bedrooms or size.")
+                else:
+                    typed.append({"city": city, "area": area.strip(), "kind": kind, "price": price,
+                                  "size_m2": size or None, "listed_on": listed.isoformat(),
+                                  "source": source.strip(), "currency": currency,
+                                  "property_type": ptype, "bedrooms": beds or None})
+                    st.success(f"Added. {len(typed)} typed in so far.")
+        st.caption("Do not enter sellers' names or phone numbers.")
+        if typed and st.button("Remove the last one"):
+            typed.pop()
+            st.rerun()
+    return typed
+
+
 def areas_tab(city):
     st.write("Upload listings you have collected. `kind` is `sale` or `rent`; rent is monthly. "
              "Dates like 03/04/2026 are read day first.")
@@ -365,16 +406,26 @@ def areas_tab(city):
     template = pd.DataFrame(columns=LISTING_COLUMNS + OPTIONAL_COLUMNS).to_csv(index=False)
     st.download_button("Download blank CSV", template, "listings.csv", "text/csv")
     up = st.file_uploader("Listings CSV", type="csv")
-    if up is None:
-        st.info("No listings loaded, so there is nothing to compare yet.")
+    typed = add_listing_form(city)
+    if up is None and not typed:
+        st.info("No listings yet, so there is nothing to compare.")
         return
     try:
-        df, rejected, repeats = clean_listings(pd.read_csv(up), local, per_usd)
+        parts = [check_columns(pd.read_csv(up))] if up is not None else []
+        if typed:
+            parts.append(pd.DataFrame(typed))
+        raw = pd.concat(parts, ignore_index=True)
+        df, rejected, repeats = clean_listings(raw, local, per_usd)
     except (ValueError, UnicodeDecodeError) as err:
         st.error(f"Could not read that file. {err}")
         return
+    if typed:
+        st.download_button("Save all listings to a file", raw.to_csv(index=False),
+                           f"listings_{date.today()}.csv", "text/csv", type="primary")
+        st.caption("Typed listings are lost when you close the page. Save the file, then upload "
+                   "it next time to carry on.")
     if rejected:
-        st.warning(f"{rejected} rows skipped: bad price, size, date, kind, area or currency"
+        st.warning(f"{rejected} rows skipped: bad price, date, kind, no size or bedrooms, area or currency"
                    + (" (or dollar rows with no exchange rate)." if city == "Kampala" else "."))
     if repeats:
         st.info(f"{repeats} repeated rows ignored.")
@@ -382,18 +433,35 @@ def areas_tab(city):
     if df.empty:
         st.info(f"No valid {city} listings in this file.")
         return
+    st.markdown("**Comparison**")
     kinds = sorted(df["property_type"].unique())
     if len(kinds) > 1:
-        pick = st.selectbox("Property type", ["All (mixed)"] + kinds)
+        pick = st.selectbox("Show property type", ["All (mixed)"] + kinds)
         if pick == "All (mixed)":
             st.warning("Land, houses and flats have very different prices per m². "
                        "Pick one type for a fair comparison.")
         else:
             df = df[df["property_type"] == pick]
-    table = compare_areas(df)
+    basis = st.radio("Compare by", ["Bedrooms", "Size in m²"], horizontal=True,
+                     help="Most Kampala listings give bedrooms but no floor area.")
+    if basis == "Bedrooms":
+        by, df = "home", df[df["bedrooms"] > 0]
+        if not df.empty:
+            counts = df["bedrooms"].value_counts()
+            options = sorted(counts.index)
+            n = st.selectbox("Bedrooms", options, index=options.index(counts.idxmax()),
+                             format_func=lambda x: f"{x:g} ({counts[x]} listings)")
+            df = df[df["bedrooms"] == n]
+    else:
+        by, df = "m²", df[df["per_m2"].notna()]
+    if df.empty:
+        st.info("None of these listings give that detail. Try the other way of comparing.")
+        return
+    table = compare_areas(df, by)
     number = lambda f: st.column_config.NumberColumn(format=f)
     st.dataframe(table, hide_index=True, column_config={
-        "Sale price per m²": number("localized"), "Monthly rent per m²": number("localized"),
+        f"Sale price per {by}": number("localized"),
+        f"Monthly rent per {by}": number("localized"),
         "Gross yield %": number("%.1f")})
     st.caption(f"Medians of asking prices in {local}, not sale prices. Under {MIN_LISTINGS} listings "
                "of either kind is marked too thin.")

@@ -11,7 +11,7 @@ A web app for checking whether a property in Kampala, Uganda is worth buying to 
 | Tab | Purpose |
 |---|---|
 | **Deal check** | Works out yield, yearly cash flow, payback, break-even occupancy and net present value, with or without a loan. Includes a stress test. |
-| **Compare areas** | Compares asking prices, rents and yields by area, using a file of listings you upload. |
+| **Compare areas** | Compares asking prices, rents and yields by area, using listings you type in or upload. |
 | **Buying checklist** | Lists what to check before paying for mailo, kibanja, leasehold or freehold land, and the limits on non-citizen buyers. |
 | **Building leads** | Finds buildings that OpenStreetMap volunteers have tagged as abandoned, disused or ruined. |
 | **Scenario sandbox** | An illustration only. Its scores, weights and "Rubik index" are invented, so do not use it to choose or price property. |
@@ -43,7 +43,7 @@ The app needs no keys or passwords.
 
 ## Listings file
 
-**Compare areas** reads a CSV file. You can download a blank one from that tab.
+In **Compare areas** you can type listings in one at a time and save them to a file, or upload a CSV file. You can download a blank one from that tab.
 
 | Column | Needed | What to enter |
 |---|---|---|
@@ -51,22 +51,24 @@ The app needs no keys or passwords.
 | `area` | Yes | Neighbourhood, spelled the same way each time |
 | `kind` | Yes | `sale` or `rent` |
 | `price` | Yes | Full price for a sale, monthly rent for a rental |
-| `size_m2` | Yes | Size in square metres (1 decimal is about 40.47 m²) |
+| `size_m2` | Yes | Floor area of a home, or plot area for land, in square metres (1 decimal is about 40.47 m²). Can be blank if you give bedrooms. |
 | `listed_on` | Yes | `2026-04-03` or `03/04/2026`, read day first |
 | `source` | Yes | Where you found the listing. The column must exist, but cells can be blank. |
 | `currency` | No | `UGX` or `USD` for Kampala. Blank means UGX. |
 | `property_type` | No | For example `land`, `house` or `flat` |
+| `bedrooms` | No | Number of bedrooms. Needed if there is no size, as many Kampala listings give none. |
 
 Example, with made-up figures:
 
 ```csv
-city,area,kind,price,size_m2,listed_on,source,currency,property_type
-Kampala,Ntinda,sale,300000000,100,2026-04-03,example,UGX,flat
-Kampala,Ntinda,rent,500,100,03/04/2026,example,USD,flat
+city,area,kind,price,size_m2,listed_on,source,currency,property_type,bedrooms
+Kampala,Ntinda,sale,300000000,100,2026-04-03,example,UGX,flat,2
+Kampala,Ntinda,rent,500,100,03/04/2026,example,USD,flat,2
 ```
 
 - Dollar listings are skipped until you enter an exchange rate in the app.
 - An area needs at least 5 sale and 5 rental listings, or it is marked "Too thin".
+- Check a website's terms before copying its listings. Several forbid it without written permission.
 - Do not commit files containing sellers' names or phone numbers. This repository is public.
 
 ## Uganda rules used
