@@ -2,7 +2,7 @@
 
 A web app for checking whether a property in Kampala, Uganda is worth buying to rent out. You enter the figures for a deal, and it works out the return after Ugandan rental tax and city property rates, then shows what happens if things go worse than planned.
 
-**Try it:** [open the live app](https://kampala-real-estate-planner-website-gksttrtuzghv2htr5szbcc.streamlit.app/). If it has gone to sleep, wake it with the button on the page and give it a moment.
+**Try it:** [open the live app](https://kampala-real-estate-planner-website.streamlit.app/). If it has gone to sleep, wake it with the button on the page and give it a moment.
 
 **Status:** early version. The app contains no market data. The prices and rents it opens with are placeholders, so replace them with figures from a real deal.
 
