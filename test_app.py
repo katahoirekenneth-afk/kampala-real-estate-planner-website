@@ -70,6 +70,31 @@ def test_listings_without_optional_columns():
     assert t["Gross yield %"].dtype == float
 
 
+def test_bedrooms_can_stand_in_for_size():
+    raw = pd.DataFrame([listing(size_m2=None, bedrooms=3, price=2400),
+                        listing(size_m2="", bedrooms="3", price=20, kind="rent"),
+                        listing(size_m2=None, bedrooms=None)])
+    good, rejected, _ = app.clean_listings(raw)
+    assert (len(good), rejected) == (2, 1)
+    assert good["per_m2"].isna().all()
+    t = app.compare_areas(good, "home")
+    assert (t["Sale price per home"][0], t["Gross yield %"][0]) == (2400, pytest.approx(10))
+
+
+def test_typing_in_listings():
+    at = AppTest.from_file("app.py", default_timeout=60).run()
+    field = lambda kind, label: next(w for w in getattr(at, kind) if w.label == label)
+    add = lambda: next(b for b in at.button if b.label == "Add listing").click().run()
+    add()
+    assert "Not added" in at.error[0].value
+    field("text_input", "Area").input("Ntinda")
+    field("number_input", "Price (monthly if rent)").set_value(300_000_000)
+    field("number_input", "Bedrooms (0 if not stated)").set_value(3)
+    add()
+    assert not at.exception and not at.error
+    assert any("Sale price per home" in d.value.columns for d in at.dataframe)
+
+
 def test_buildings_fall_back_to_next_server(monkeypatch):
     calls = []
 
