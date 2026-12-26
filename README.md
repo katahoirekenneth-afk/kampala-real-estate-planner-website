@@ -106,3 +106,7 @@ pytest
 This app gives estimates from the figures you enter. It is not a valuation, or financial, tax or legal advice. Speak to a Ugandan tax adviser and land lawyer before you buy.
 
 Building and map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). OpenStreetMap data has its own licence, the [ODbL](https://www.openstreetmap.org/copyright).
