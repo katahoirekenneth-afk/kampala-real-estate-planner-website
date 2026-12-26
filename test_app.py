@@ -92,6 +92,13 @@ def test_buildings_fall_back_to_next_server(monkeypatch):
     app.fetch_buildings.clear()
 
 
+def test_map_is_centred_on_the_leads():
+    pts = pd.DataFrame({"lat": [0.30, 0.34], "lon": [32.55, 32.65], "name": ["", ""],
+                        "status_in_osm": ["Ruin", "Disused"]})
+    centre = app.leads_map(pts).layout.map.center
+    assert (centre.lat, centre.lon) == pytest.approx((0.32, 32.60))
+
+
 def test_every_screen_runs():
     at = AppTest.from_file("app.py", default_timeout=60).run()
     assert not at.exception

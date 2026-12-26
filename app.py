@@ -402,6 +402,17 @@ def areas_tab(city):
         st.plotly_chart(px.bar(chart, x="Gross yield %", y="Area", orientation="h"))
 
 
+def leads_map(pts):
+    # Plotly does not centre maps on their points: without this it shows 0,0 in the ocean.
+    middle = {c: (pts[c].min() + pts[c].max()) / 2 for c in ("lat", "lon")}
+    fig = px.scatter_map(pts, lat="lat", lon="lon", color="status_in_osm", hover_name="name",
+                         center=middle, zoom=11, height=450)
+    fig.update_traces(marker_size=14)
+    fig.update_layout(map_style="open-street-map", margin=dict(l=0, r=0, t=0, b=0),
+                      legend=dict(title="", orientation="h", y=1, yanchor="bottom"))
+    return fig
+
+
 def buildings_tab(city):
     if city != "Kampala":
         st.info("This search covers Kampala only for now.")
@@ -423,10 +434,8 @@ def buildings_tab(city):
         return
     st.success(f"{len(df)} leads found.")
     pts = df.dropna(subset=["lat", "lon"])
-    fig = px.scatter_map(pts, lat="lat", lon="lon", color="status_in_osm",
-                         hover_name="name", zoom=11, height=450)
-    fig.update_layout(map_style="open-street-map", margin=dict(l=0, r=0, t=0, b=0))
-    st.plotly_chart(fig)
+    if not pts.empty:
+        st.plotly_chart(leads_map(pts))
     st.dataframe(df, hide_index=True, column_config={"osm_link": st.column_config.LinkColumn()})
     st.download_button("Download leads", df.to_csv(index=False),
                        f"kampala_leads_{date.today()}.csv", "text/csv")
